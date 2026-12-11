@@ -1,5 +1,5 @@
 // Keeps the game working offline. Change V when you upload a new version of the game.
-const V='deronic-1';
+const V='deronic-2';
 const FILES=['./','index.html','manifest.webmanifest','icon-192.png','icon-512.png','privacy.html','delete-account.html'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(V).then(c=>c.addAll(FILES)));self.skipWaiting()});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==V).map(x=>caches.delete(x)))).then(()=>self.clients.claim()))});

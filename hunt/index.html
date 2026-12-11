@@ -6,6 +6,47 @@
 <meta name="theme-color" content="#140403">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
+<script>// Online play for the website / Play Store version, on Google Firebase.
+// Gives the game the same three things the Claude page gives it: a player id, saved documents, and rooms.
+window.FBNET=(()=>{
+const CFG={apiKey:"AIzaSyCAB8RP-X0Jd3zOTfpYRsAPDjA_zJCl_0M",authDomain:"hunt-of-deronic.firebaseapp.com",databaseURL:"https://hunt-of-deronic-default-rtdb.asia-southeast1.firebasedatabase.app",projectId:"hunt-of-deronic",storageBucket:"hunt-of-deronic.firebasestorage.app",messagingSenderId:"415467585026",appId:"1:415467585026:web:b83d0af11f9ae0c0d9311b"};
+const SDK='https://www.gstatic.com/firebasejs/10.12.2/';
+let boot=null;
+function start(){return boot||(boot=(async()=>{
+  const[A,U,D]=await Promise.all(['app','auth','database'].map(n=>import(SDK+'firebase-'+n+'.js')));
+  const app=A.initializeApp(CFG),auth=U.getAuth(app);
+  await auth.authStateReady();if(!auth.currentUser)await U.signInAnonymously(auth);
+  return{D,db:D.getDatabase(app),uid:auth.currentUser.uid}})().catch(e=>{boot=null;throw e}))}
+
+// saved documents: data/users/{id}/{name} -> u/{id}/{name}, kept as one JSON text
+function docs(F){return{doc(path){const m=/^data\/users\/([^/]+)\/(\w+)$/.exec(path);if(!m)throw new Error('bad path');const{D,db}=F,r=D.ref(db,'u/'+m[1]+'/'+m[2]);
+  return{async get(){const v=(await D.get(r)).val();let o=null;try{o=v&&JSON.parse(v.j)}catch(e){}return{exists:!!o,data:()=>o,metadata:{fromCache:false}}},
+    set:o=>D.set(r,{j:JSON.stringify(o)}),delete:()=>D.remove(r)}}}}
+
+// rooms: everyone in a room sees everyone's "presence" (small objects that merge, null removes a key)
+function room(F,name){const{D,db,uid}=F,base=D.ref(db,'r/'+name),me=D.push(base),id=me.key;
+  let pr={},left=false,first=true;const ps=new Map,subs=new Set,lost=new Set,conn=new Set,offs=[];
+  const enc=o=>{const p={};for(const k in o)p[k]=JSON.stringify(o[k]);return p};
+  const full=()=>D.set(me,{by:uid,t:D.serverTimestamp(),p:enc(pr)}).then(()=>D.onDisconnect(me).remove());
+  full().catch(()=>{});
+  let qt=0;const fire=()=>{if(qt)return;qt=setTimeout(()=>{qt=0;if(!left)subs.forEach(f=>{try{f()}catch(e){console.error(e)}})},0)};
+  const put=s=>{const v=s.val();if(!v||typeof v.by!=='string')return ps.delete(s.key);const p={};for(const k in v.p||{})try{p[k]=JSON.parse(v.p[k])}catch(e){}
+    ps.set(s.key,{peer:s.key,kind:'viewer',by:v.by,isMe:s.key===id,sameTab:s.key===id,presence:p});fire()};
+  const cancel=()=>{if(!left)lost.forEach(f=>f())};
+  offs.push(D.onChildAdded(base,put,cancel),D.onChildChanged(base,put,cancel),D.onChildRemoved(base,s=>{ps.delete(s.key);fire()},cancel));
+  offs.push(D.onValue(D.ref(db,'.info/connected'),s=>{const on=!!s.val();if(on&&!first&&!left)full().catch(()=>{});if(on)first=false;conn.forEach(f=>f(on))}));
+  return{
+    peers:()=>{const a=[...ps.values()];if(!ps.has(id))a.push({peer:id,kind:'viewer',by:uid,isMe:true,sameTab:true,presence:{...pr}});return a},
+    presence(o){const u={};for(const k in o){if(o[k]===null||o[k]===undefined){delete pr[k];u['p/'+k]=null}else{pr[k]=o[k];u['p/'+k]=JSON.stringify(o[k])}}
+      if(left)return Promise.resolve();return D.update(me,u).catch(e=>{if(!left)return full()})},
+    onPeers(f,l){subs.add(f);if(l)lost.add(l);fire();return()=>{subs.delete(f);if(l)lost.delete(l)}},
+    onConnection(f){conn.add(f);return()=>conn.delete(f)},
+    async leave(){if(left)return;left=true;offs.forEach(f=>{try{f()}catch(e){}});subs.clear();try{await D.onDisconnect(me).cancel();await D.remove(me)}catch(e){}},
+    join:n=>Promise.resolve(room(F,n))}}
+
+return{use(n){return start().then(F=>n==='room'?room(F,'lobby'):n==='user'?{id:async()=>F.uid}:n==='db'?docs(F):null).catch(e=>{console.warn('Online play is off:',e&&e.message);return null})}};
+})();
+</script>
 <title>The Hunt of Deronic</title>
 <meta name="claude:search" content="A first-person 3D horror hide and seek game for phones. Ten guests in a dark hotel, hospital, school or cruise ship; one is a monster. Hide in closets, showers, under beds and tables for 3 minutes. A nurse, a teacher and a drowned captain haunt their own places. Modes: classic, infection, two monsters, traitor and a monthly boss night. Every guest has a skill. Short stories, squads, your own room, friend challenges, ranks, weekend events, catch replays and a scare cam. Play alone with bots or with friends in rooms.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover,interactive-widget=overlays-content"><meta name="theme-color" content="#140505"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -1670,12 +1711,12 @@ function say(t){$('ostat').textContent=t;$('rstat').textContent=t;$('fstat').tex
 let toastT=0;function toast(t){$('toast').textContent=t;$('toast').hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>$('toast').hidden=true,3500)}
 let connecting=null;
 function connect(){return connecting||(connecting=(async()=>{
-  const use=n=>Promise.race([Promise.resolve(window.claude&&window.claude.use?window.claude.use(n):null).catch(()=>null),new Promise(r=>setTimeout(()=>r(null),15000))]);
+  const use=n=>Promise.race([Promise.resolve(window.FBNET?FBNET.use(n):null).catch(()=>null),new Promise(r=>setTimeout(()=>r(null),15000))]);
   say('Connecting.');$('create').disabled=true;let[lobby,user,db]=await Promise.all([use('room'),use('user'),use('db')]);
   const local=!lobby;
   const id=user?await user.id():null;if(db&&id)REPDB=db.doc('data/users/'+id+'/reports');
   if(db&&id){const d=db.doc('data/users/'+id+'/friends');try{const s=await d.get();if(!s.metadata.fromCache){const o=s.exists?s.data():null;if(o&&codeOf(o.code))me={...me,...o,list:{...me.list,...o.list},no:{...me.no,...o.no}};saveDb=d;saveMe()}}catch(e){}}
-  await dmOpen(db,id);await bagOpen(db,id);net.lobby=lobby||localRoom();lobby=net.lobby;$('create').disabled=false;say(local?'Online rooms are not available in this view. You can still play with bots.':'Online.');$('nick').value=me.nick;$('mycode').textContent=me.code;
+  await dmOpen(db,id);await bagOpen(db,id);net.lobby=lobby||localRoom();lobby=net.lobby;$('create').disabled=false;say(local?'You are offline. You can still play with bots.':'Online.');$('nick').value=me.nick;$('mycode').textContent=me.code;
   lobby.onPeers(renderLobby,()=>{net.lobby=null;say('The connection was lost. Reload the page to play online.')});
   lobby.onConnection(c=>{if(!net.room)say(c?'Online.':'Reconnecting.')},()=>{});pubLobby();renderLobby();botAsks(PERS.map((_,i)=>i).filter(botOn),.5)})())}
 function pubLobby(){if(!net.lobby)return;net.lobby.presence({n:me.nick,c:me.code,f:Object.keys(me.list).slice(0,60),rm:net.room?{c:net.host&&net.open&&net.players.length<10?net.code:'',k:roomSize(),g:S||Z?1:0}:null,inv:net.inv||null,k:D.k?D.k.p:null,dm:net.dmo||null,ak:net.ak||null,wk:(w=>[w.w,w.s,w.c])(myWeek()),sq:mySq(),hm:homeCode()}).catch(()=>{})}
