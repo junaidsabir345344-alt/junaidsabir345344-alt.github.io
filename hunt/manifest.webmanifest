@@ -1,0 +1,18 @@
+{
+  "name": "The Hunt of Deronic",
+  "short_name": "Deronic",
+  "description": "A first-person horror hide and seek game. Ten guests in a dark hotel; one is not human. Hide for 3 minutes.",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "any",
+  "background_color": "#140403",
+  "theme_color": "#140403",
+  "categories": ["games"],
+  "icons": [
+    {"src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "icon-512-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}
